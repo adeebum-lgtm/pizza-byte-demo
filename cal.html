@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>إضافة الموعد إلى التقويم</title>
+<style>body{font-family:-apple-system,"IBM Plex Sans Arabic",system-ui,sans-serif;background:#f3f5f9;color:#17213a;margin:0;padding:24px 16px;text-align:center}.card{background:#fff;border-radius:16px;padding:20px;max-width:420px;margin:30px auto;box-shadow:0 4px 20px rgba(0,0,0,.06)}h1{font-size:18px;margin:0 0 6px}p{color:#6b7590;font-size:14px;line-height:1.7}.btn{display:inline-block;background:#1f3b6e;color:#fff;border-radius:12px;padding:12px 18px;font-weight:700;text-decoration:none;margin:6px 4px;font-size:15px;border:0;cursor:pointer}.btn.sec{background:#e9eef7;color:#1f3b6e}.when{font-size:16px;font-weight:700;margin:8px 0}</style></head>
+<body><div class="card"><h1 id="t">إضافة الموعد إلى التقويم</h1><div class="when" id="w"></div><p id="msg">جارٍ تجهيز ملف التقويم…</p><button class="btn" id="dl">📅 إضافة إلى تقويم الجوال</button><a class="btn sec" id="g" target="_blank" rel="noopener">تقويم Google</a><p style="font-size:12.5px">على الآيفون: بعد الضغط يُفتح الموعد في تطبيق التقويم ← اضغط «إضافة». تُضاف التنبيهات المختارة (7 أيام / 3 أيام / يوم / ساعة). نغمة التنبيه من: الإعدادات ← الأصوات ← تنبيهات التقويم.</p></div>
+<script>
+const pad=n=>String(n).padStart(2,'0');
+function parse(){try{const h=location.hash.slice(1);if(!h)return null;const json=decodeURIComponent(escape(atob(h.replace(/-/g,'+').replace(/_/g,'/'))));return JSON.parse(json)}catch(e){return null}}
+const esc=s=>String(s||'').replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');
+const ds=(date,time,add=0)=>{const d=new Date(`${date}T${time||'00:00'}:00`);d.setMinutes(d.getMinutes()+add);return`${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`};
+const a=parse();
+if(!a){document.getElementById('msg').textContent='لم تصل بيانات الموعد. افتح هذه الصفحة من زر «أضف لتقويم الجوال» داخل لوحة المواعيد.';document.getElementById('dl').hidden=true;document.getElementById('g').hidden=true}
+else{
+  document.getElementById('t').textContent=a.title;document.getElementById('w').textContent=`${a.date} · ${a.time}`;document.getElementById('msg').textContent=(a.loc||'')+(a.desc?'\n'+a.desc:'');
+  const R=a.rem||{d7:true,d3:true,d1:true,h1:true};const uid=a.id||String(Date.now());const stamp=ds(a.date,a.time);
+  const ev=(id,summary,date,time,dur,alarms,desc)=>['BEGIN:VEVENT',`UID:${id}@ai-appts`,`DTSTAMP:${stamp}`,`DTSTART;TZID=Asia/Riyadh:${ds(date,time)}`,`DTEND;TZID=Asia/Riyadh:${ds(date,time,dur)}`,`SUMMARY:${esc(summary)}`,`LOCATION:${esc(a.loc)}`,`DESCRIPTION:${esc(desc)}`,...alarms.flatMap(([trg,txt])=>['BEGIN:VALARM',`TRIGGER:${trg}`,'ACTION:DISPLAY',`DESCRIPTION:${esc(txt)}`,'END:VALARM']),'END:VEVENT'];
+  const shift=(date,days)=>{const d=new Date(date+'T00:00:00');d.setDate(d.getDate()-days);return`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+  const mainAl=[];if(R.d1!==false)mainAl.push(['-P1D','غدًا: '+a.title]);if(R.h1!==false)mainAl.push(['-PT1H','بعد ساعة: '+a.title]);if(!mainAl.length)mainAl.push(['-PT15M',a.title]);
+  const parts=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Ai//Appointments//AR','CALSCALE:GREGORIAN','METHOD:PUBLISH',...ev(uid,a.title,a.date,a.time,+a.dur||60,mainAl,a.desc)];
+  if(R.d7)parts.push(...ev(uid+'-7','⏰ تذكير: بعد 7 أيام — '+a.title,shift(a.date,7),a.time,15,[['PT0M','بعد 7 أيام: '+a.title]],a.desc)); // iPhone keeps 2 alerts per event, so earlier reminders are small events of their own
+  if(R.d3)parts.push(...ev(uid+'-3','⏰ تذكير: بعد 3 أيام — '+a.title,shift(a.date,3),a.time,15,[['PT0M','بعد 3 أيام: '+a.title]],a.desc));
+  parts.push('END:VCALENDAR');const ics=parts.join('\r\n');
+  const blob=new Blob([ics],{type:'text/calendar;charset=utf-8'});const url=URL.createObjectURL(blob);
+  const go=()=>{const l=document.createElement('a');l.href=url;l.download=`appointment-${a.date}.ics`;document.body.appendChild(l);l.click();setTimeout(()=>l.remove(),2000)};
+  document.getElementById('dl').onclick=go;
+  document.getElementById('g').href=`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(a.title)}&dates=${ds(a.date,a.time)}/${ds(a.date,a.time,+a.dur||60)}&ctz=Asia/Riyadh&details=${encodeURIComponent(a.desc||'')}&location=${encodeURIComponent(a.loc||'')}`;
+  setTimeout(go,600);
+}
+</script></body></html>
